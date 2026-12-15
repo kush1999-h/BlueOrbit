@@ -56,6 +56,19 @@ export const HERO_SLIDES = [
       "Bangladesh market execution",
     ],
   },
+  {
+    title: "Smart Gas Meter Services",
+    support:
+      "End-to-end smart gas meter supply, installation, integration, monitoring, and after-sales support for residential and community deployments.",
+    image: "/placeholders/gas-meters.jpg",
+    video: "/hero-s3.mp4",
+    panelTitle: "Smarter residential gas operations",
+    panelItems: [
+      "Supply & installation",
+      "Remote monitoring",
+      "Maintenance & support",
+    ],
+  },
 ] as const;
 
 export const AUTHORITY_ITEMS = [
@@ -173,9 +186,9 @@ export const DEFAULT_MODULES: ModuleItem[] = [
   },
   {
     id: 2,
-    title: "Applications",
+    title: "Applications & AI",
     benefit:
-      "Custom softwares for SMEs and also for education institutes, hospitals, agriculture, and more. AI Solutions & Data-Driven Business Decision Making: Leverage AI solutions and data-driven models to make informed business decisions. Vision-Based AI Projects: Implement AI-powered surveillance, auto-attendance, and more, using integration with CCTV and other systems.",
+      "Custom software solutions for SMEs, educational institutes, healthcare, agriculture, and more. Includes AI-driven systems for data-based decision making, along with vision-based solutions such as surveillance, auto-attendance, and smart office entry systems. We also provide the required hardware, including CCTV, attendance devices, and smart gate integrations for complete end-to-end implementation.",
     iconName: "Handshake",
     displayOrder: 2,
   },
@@ -183,7 +196,7 @@ export const DEFAULT_MODULES: ModuleItem[] = [
     id: 3,
     title: "Business Websites",
     benefit:
-      "Corporate websites, portals, eCommerce, and customer-facing digital experiences.",
+      "Corporate websites, portals, and eCommerce platforms designed to deliver a strong digital presence. We focus on performance, scalability, modern UI/UX, and seamless user experiences that align with your brand and business goals.",
     iconName: "Globe",
     displayOrder: 3,
   },
@@ -191,23 +204,23 @@ export const DEFAULT_MODULES: ModuleItem[] = [
     id: 4,
     title: "Cloud & DevOps",
     benefit:
-      "Deployment pipelines, hosting, monitoring, backup, and day-to-day cloud operations.",
+      "Deployment pipelines, hosting, monitoring, backups, and day-to-day cloud operations to ensure reliable, secure, and scalable systems.",
     iconName: "ShoppingCart",
     displayOrder: 4,
   },
   {
     id: 5,
-    title: "Consultancy as a Service (Business)",
+    title: "Consultancy",
     benefit:
-      "Specialized consultancy for turnkey, end-to-end business enhancement tailored to the UAE market.",
+      "Expert consultancy for government agencies looking to modernize, automate, and optimize their operations. Specialized consultancy for businesses, offering turnkey, end-to-end business enhancement solutions tailored to markets such as the UAE. We provide strategic guidance for digital transformation and operational improvement across sectors.",
     iconName: "Boxes",
     displayOrder: 5,
   },
   {
     id: 6,
-    title: "Cyber Security Audit",
+    title: "Cyber Security",
     benefit:
-      "Security assessment, posture review, risk identification, and improvement guidance. AI-Powered Surveillance & Security: Enhance your security infrastructure with AI surveillance systems integrated with CCTV and other smart devices.",
+      "Security assessments, posture reviews, risk identification, and improvement guidance. Includes AI-powered surveillance systems integrated with CCTV and smart infrastructure to strengthen overall security.",
     iconName: "ScanLine",
     displayOrder: 6,
   },
@@ -215,24 +228,24 @@ export const DEFAULT_MODULES: ModuleItem[] = [
     id: 7,
     title: "IT Training",
     benefit:
-      "User training, team enablement, and practical knowledge transfer for business systems.",
+      "User training, team enablement, and practical knowledge transfer to ensure effective adoption and use of business systems.",
     iconName: "Users",
     displayOrder: 7,
   },
   {
     id: 8,
-    title: "Consultancy as a Service (Government)",
+    title: "Satellite IoT",
     benefit:
-      "Expert consultancy for government agencies looking to modernize, automate, and optimize their operations.",
-    iconName: "Clock3",
+      "Partner-led satellite connectivity and specialized solutions designed for remote operations and infrastructure, particularly in Bangladesh.",
+    iconName: "Factory",
     displayOrder: 8,
   },
   {
     id: 9,
-    title: "Satellite IoT Solutions",
+    title: "Smart Gas Meter Solutions (New)",
     benefit:
-      "Partner-led connectivity and specialized satellite-enabled solutions for Bangladesh.",
-    iconName: "Factory",
+      "End-to-end smart gas meter supply and support for residential properties, including installation, integration, remote monitoring, maintenance, and after-sales service. We deliver advanced metering solutions that improve safety, accuracy, operational efficiency, and smarter gas usage management for modern homes and communities.",
+    iconName: "Server",
     displayOrder: 9,
   },
 ];

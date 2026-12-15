@@ -2,7 +2,15 @@
 
 import clsx from "clsx";
 import type { CSSProperties } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Boxes,
   Calculator,
@@ -30,6 +38,7 @@ import { useTheme } from "@/components/ThemeProvider";
 
 const iconMap: Record<string, LucideIcon> = {
   Calculator,
+  Server,
   Handshake: LayoutTemplate,
   Globe,
   ShoppingCart: Server,
@@ -77,14 +86,14 @@ const ODOO_ZONES = [
 ] as const;
 
 const capabilityLabels: Record<string, string> = {
-  Applications: "Applications",
+  "Applications & AI": "Applications",
   "Business Websites": "Experience Layer",
   "Cloud & DevOps": "Operations",
-  "Consultancy as a Service (Business)": "Advisory",
-  "Cyber Security Audit": "Security",
+  Consultancy: "Advisory",
+  "Cyber Security": "Security",
   "IT Training": "Enablement",
-  "Consultancy as a Service (Government)": "Advisory",
-  "Satellite IoT Solutions": "Connectivity",
+  "Satellite IoT": "Connectivity",
+  "Smart Gas Meter Solutions (New)": "Utilities",
 };
 
 type SupportingModule = (typeof DEFAULT_MODULES)[number];
@@ -103,7 +112,7 @@ type DesktopModuleNode = {
 
 const desktopNodePlacements = [
   {
-    title: "Applications",
+    title: "Applications & AI",
     top: "23%",
     left: "30%",
     lane: "outer",
@@ -127,7 +136,7 @@ const desktopNodePlacements = [
     align: "right" as ExpandAlign,
   },
   {
-    title: "Consultancy as a Service (Business)",
+    title: "Consultancy",
     top: "64%",
     left: "82%",
     lane: "outer",
@@ -135,7 +144,7 @@ const desktopNodePlacements = [
     align: "bottom-right" as ExpandAlign,
   },
   {
-    title: "Cyber Security Audit",
+    title: "Cyber Security",
     top: "82%",
     left: "67%",
     lane: "outer",
@@ -151,7 +160,7 @@ const desktopNodePlacements = [
     align: "bottom-left" as ExpandAlign,
   },
   {
-    title: "Consultancy as a Service (Government)",
+    title: "Smart Gas Meter Solutions (New)",
     top: "64%",
     left: "18%",
     lane: "inner",
@@ -159,7 +168,7 @@ const desktopNodePlacements = [
     align: "left" as ExpandAlign,
   },
   {
-    title: "Satellite IoT Solutions",
+    title: "Satellite IoT",
     top: "42%",
     left: "17%",
     lane: "inner",
@@ -174,18 +183,140 @@ const desktopNodeSizeStyles: Record<NodeSize, string> = {
   featured: "min-h-[78px] min-w-[232px] px-4.5 py-3.5",
 };
 
-const detailPanelAlignStyles: Record<ExpandAlign, string> = {
-  left: "right-[calc(100%+14px)] top-1/2 -translate-y-1/2 origin-right",
-  right: "left-[calc(100%+14px)] top-1/2 -translate-y-1/2 origin-left",
-  "top-left":
-    "right-[calc(100%+10px)] bottom-[calc(100%+10px)] origin-bottom-right",
-  "top-right":
-    "left-[calc(100%+10px)] bottom-[calc(100%+10px)] origin-bottom-left",
-  "bottom-left":
-    "right-[calc(100%+10px)] top-[calc(100%+10px)] origin-top-right",
-  "bottom-right":
-    "left-[calc(100%+10px)] top-[calc(100%+10px)] origin-top-left",
-};
+const PREVIEW_PANEL_GAP = 12;
+const PREVIEW_VIEWPORT_MARGIN = 12;
+const PREVIEW_OPEN_DELAY_MS = 0;
+const PREVIEW_CLOSE_DELAY_MS = 180;
+
+function clamp(value: number, min: number, max: number): number {
+  if (max <= min) {
+    return min;
+  }
+  return Math.min(Math.max(value, min), max);
+}
+
+function getPreviewAnchorPosition(
+  nodeRect: DOMRect,
+  panelWidth: number,
+  panelHeight: number,
+  align: ExpandAlign,
+): { left: number; top: number } {
+  switch (align) {
+    case "left":
+      return {
+        left: nodeRect.left - panelWidth - PREVIEW_PANEL_GAP,
+        top: nodeRect.top + nodeRect.height / 2 - panelHeight / 2,
+      };
+    case "right":
+      return {
+        left: nodeRect.right + PREVIEW_PANEL_GAP,
+        top: nodeRect.top + nodeRect.height / 2 - panelHeight / 2,
+      };
+    case "top-left":
+      return {
+        left: nodeRect.left - panelWidth - PREVIEW_PANEL_GAP,
+        top: nodeRect.top - panelHeight - PREVIEW_PANEL_GAP,
+      };
+    case "top-right":
+      return {
+        left: nodeRect.right + PREVIEW_PANEL_GAP,
+        top: nodeRect.top - panelHeight - PREVIEW_PANEL_GAP,
+      };
+    case "bottom-left":
+      return {
+        left: nodeRect.left - panelWidth - PREVIEW_PANEL_GAP,
+        top: nodeRect.bottom + PREVIEW_PANEL_GAP,
+      };
+    case "bottom-right":
+    default:
+      return {
+        left: nodeRect.right + PREVIEW_PANEL_GAP,
+        top: nodeRect.bottom + PREVIEW_PANEL_GAP,
+      };
+  }
+}
+
+function getPreviewCandidateOrder(align: ExpandAlign): ExpandAlign[] {
+  switch (align) {
+    case "left":
+      return ["left", "right", "top-left", "bottom-left", "top-right", "bottom-right"];
+    case "right":
+      return ["right", "left", "top-right", "bottom-right", "top-left", "bottom-left"];
+    case "top-left":
+      return ["top-left", "left", "top-right", "bottom-left", "right", "bottom-right"];
+    case "top-right":
+      return ["top-right", "right", "top-left", "bottom-right", "left", "bottom-left"];
+    case "bottom-left":
+      return ["bottom-left", "left", "bottom-right", "top-left", "right", "top-right"];
+    case "bottom-right":
+    default:
+      return ["bottom-right", "right", "bottom-left", "top-right", "left", "top-left"];
+  }
+}
+
+function fitsInBounds(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  boundsRect: DOMRect,
+  margin: number,
+): boolean {
+  return (
+    left >= boundsRect.left + margin &&
+    top >= boundsRect.top + margin &&
+    left + width <= boundsRect.right - margin &&
+    top + height <= boundsRect.bottom - margin
+  );
+}
+
+function getPreviewPositionWithFallbacks(
+  nodeRect: DOMRect,
+  panelWidth: number,
+  panelHeight: number,
+  preferredAlign: ExpandAlign,
+  boundsRect: DOMRect,
+): { left: number; top: number } {
+  const candidateOrder = getPreviewCandidateOrder(preferredAlign);
+
+  for (const align of candidateOrder) {
+    const anchored = getPreviewAnchorPosition(
+      nodeRect,
+      panelWidth,
+      panelHeight,
+      align,
+    );
+
+    if (
+      fitsInBounds(
+        anchored.left,
+        anchored.top,
+        panelWidth,
+        panelHeight,
+        boundsRect,
+        PREVIEW_VIEWPORT_MARGIN,
+      )
+    ) {
+      return anchored;
+    }
+  }
+
+  const preferred = getPreviewAnchorPosition(
+    nodeRect,
+    panelWidth,
+    panelHeight,
+    preferredAlign,
+  );
+  const minLeft = boundsRect.left + PREVIEW_VIEWPORT_MARGIN;
+  const minTop = boundsRect.top + PREVIEW_VIEWPORT_MARGIN;
+  const maxLeft = boundsRect.right - panelWidth - PREVIEW_VIEWPORT_MARGIN;
+  const maxTop = boundsRect.bottom - panelHeight - PREVIEW_VIEWPORT_MARGIN;
+
+  return {
+    left: clamp(preferred.left, minLeft, maxLeft),
+    top: clamp(preferred.top, minTop, maxTop),
+  };
+}
 
 const twoLineClampStyle: CSSProperties = {
   display: "-webkit-box",
@@ -897,8 +1028,8 @@ function OrbitalNode({
   isDark,
   isActive,
   isSelected,
-  onOpen,
-  onClose,
+  onHoverStart,
+  onHoverEnd,
   onSelect,
   placement,
 }: {
@@ -906,27 +1037,104 @@ function OrbitalNode({
   isDark: boolean;
   isActive: boolean;
   isSelected: boolean;
-  onOpen: () => void;
-  onClose: () => void;
+  onHoverStart: () => void;
+  onHoverEnd: () => void;
   onSelect: (module: SupportingModule, trigger: HTMLElement | null) => void;
   placement: (typeof desktopNodePlacements)[number];
 }) {
   const Icon = iconMap[module.iconName] ?? Calculator;
   const label = capabilityLabels[module.title] ?? "Capability";
   const previewText = getBenefitPreview(module.benefit);
+  const nodeRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [previewPosition, setPreviewPosition] = useState<{
+    left: number;
+    top: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
+
+    const updatePreviewPosition = () => {
+      const nodeEl = nodeRef.current;
+      const previewEl = previewRef.current;
+
+      if (!nodeEl || !previewEl) {
+        return;
+      }
+
+      const nodeRect = nodeEl.getBoundingClientRect();
+      const previewRect = previewEl.getBoundingClientRect();
+      const previewBoundsRect = new DOMRect(
+        0,
+        0,
+        window.innerWidth,
+        window.innerHeight,
+      );
+      const anchored = getPreviewPositionWithFallbacks(
+        nodeRect,
+        previewRect.width,
+        previewRect.height,
+        placement.align,
+        previewBoundsRect,
+      );
+
+      const nextLeft = Math.round(
+        anchored.left,
+      );
+      const nextTop = Math.round(
+        anchored.top,
+      );
+
+      setPreviewPosition((current) => {
+        if (current && current.left === nextLeft && current.top === nextTop) {
+          return current;
+        }
+        return { left: nextLeft, top: nextTop };
+      });
+    };
+
+    const scheduleUpdate = () => {
+      if (rafRef.current !== null) {
+        return;
+      }
+
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        updatePreviewPosition();
+      });
+    };
+
+    updatePreviewPosition();
+    window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("scroll", scheduleUpdate, true);
+
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+      rafRef.current = null;
+      window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", scheduleUpdate, true);
+    };
+  }, [isActive, placement.align]);
 
   return (
     <div
+      ref={nodeRef}
       data-capability-node
       data-orbit-interactive
       className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
       style={{ top: placement.top, left: placement.left }}
-      onMouseEnter={onOpen}
-      onMouseLeave={onClose}
-      onFocus={onOpen}
+      onMouseEnter={onHoverStart}
+      onMouseLeave={onHoverEnd}
+      onFocus={onHoverStart}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          onClose();
+          onHoverEnd();
         }
       }}
     >
@@ -985,49 +1193,61 @@ function OrbitalNode({
         </div>
       </button>
 
-      <div
-        className={clsx(
-          "pointer-events-none absolute z-20 w-[280px] transition-[opacity,transform] duration-200",
-          detailPanelAlignStyles[placement.align],
-          isActive ? "opacity-100 scale-100" : "opacity-0 scale-95",
-        )}
-      >
+      {isActive && typeof document !== "undefined"
+        ? createPortal(
         <div
+          ref={previewRef}
+          aria-hidden="true"
           className={clsx(
-            "rounded-[1.35rem] border p-4",
-            isDark
-              ? "border-cyan-300/20 bg-[#071423]/96 text-slate-100 shadow-[0_0_28px_rgba(48,213,255,0.12)]"
-              : "border-ui bg-ui-elevated text-ui-heading shadow-[0_10px_24px_rgba(11,28,49,0.10)]",
+            "pointer-events-none fixed z-40 w-[280px] transition-[opacity,transform] duration-150",
+            previewPosition ? "opacity-100 scale-100" : "opacity-0 scale-95",
           )}
+          style={{
+            maxWidth: `calc(100vw - ${PREVIEW_VIEWPORT_MARGIN * 2}px)`,
+            left: previewPosition?.left ?? -9999,
+            top: previewPosition?.top ?? -9999,
+          }}
         >
-          <p
+          <div
             className={clsx(
-              "text-[10px] font-semibold uppercase tracking-[0.18em]",
-              isDark ? "text-cyan-200" : "text-cyan-800",
+              "rounded-[1.35rem] border p-4",
+              isDark
+                ? "border-cyan-300/20 bg-[#071423]/96 text-slate-100 shadow-[0_0_28px_rgba(48,213,255,0.12)]"
+                : "border-ui bg-ui-elevated text-ui-heading shadow-[0_10px_24px_rgba(11,28,49,0.10)]",
             )}
           >
-            {label}
-          </p>
-          <h4
-            className={clsx(
-              "mt-2 text-base font-semibold leading-tight",
-              isDark ? "text-white" : "text-slate-900",
-            )}
-            style={twoLineClampStyle}
-          >
-            {module.title}
-          </h4>
-          <p
-            className={clsx(
-              "mt-3 text-sm leading-6",
-              isDark ? "text-slate-300" : "text-ui-muted",
-            )}
-            style={threeLineClampStyle}
-          >
-            {previewText}
-          </p>
+            <p
+              className={clsx(
+                "text-[10px] font-semibold uppercase tracking-[0.18em]",
+                isDark ? "text-cyan-200" : "text-cyan-800",
+              )}
+            >
+              {label}
+            </p>
+            <h4
+              className={clsx(
+                "mt-2 text-base font-semibold leading-tight",
+                isDark ? "text-white" : "text-slate-900",
+              )}
+              style={twoLineClampStyle}
+            >
+              {module.title}
+            </h4>
+            <p
+              className={clsx(
+                "mt-3 text-sm leading-6",
+                isDark ? "text-slate-300" : "text-ui-muted",
+              )}
+              style={threeLineClampStyle}
+            >
+              {previewText}
+            </p>
+          </div>
         </div>
-      </div>
+          ,
+          document.body,
+        )
+        : null}
     </div>
   );
 }
@@ -1118,13 +1338,96 @@ export function ModulesGrid() {
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [odooPlatform, ...supportingModules] = DEFAULT_MODULES;
-  const [activeNodeId, setActiveNodeId] = useState<number | null>(null);
+  const [activePreviewNodeId, setActivePreviewNodeId] = useState<number | null>(
+    null,
+  );
   const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null);
   const [isCoreExpanded, setIsCoreExpanded] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const desktopCanvasRef = useRef<HTMLDivElement | null>(null);
   const detailsPanelRef = useRef<HTMLDivElement | null>(null);
   const closeDetailsButtonRef = useRef<HTMLButtonElement | null>(null);
   const detailsTriggerRef = useRef<HTMLElement | null>(null);
+  const hoverCandidateNodeIdRef = useRef<number | null>(null);
+  const openPreviewTimerRef = useRef<number | null>(null);
+  const closePreviewTimerRef = useRef<number | null>(null);
+
+  const clearHoverTimers = useCallback(() => {
+    if (openPreviewTimerRef.current !== null) {
+      window.clearTimeout(openPreviewTimerRef.current);
+      openPreviewTimerRef.current = null;
+    }
+
+    if (closePreviewTimerRef.current !== null) {
+      window.clearTimeout(closePreviewTimerRef.current);
+      closePreviewTimerRef.current = null;
+    }
+  }, []);
+
+  const forceCloseHoverPreview = useCallback(() => {
+    clearHoverTimers();
+    hoverCandidateNodeIdRef.current = null;
+    setActivePreviewNodeId(null);
+  }, [clearHoverTimers]);
+
+  const scheduleHoverPreviewOpen = useCallback((moduleId: number) => {
+    hoverCandidateNodeIdRef.current = moduleId;
+
+    if (closePreviewTimerRef.current !== null) {
+      window.clearTimeout(closePreviewTimerRef.current);
+      closePreviewTimerRef.current = null;
+    }
+
+    if (activePreviewNodeId === moduleId) {
+      return;
+    }
+
+    if (openPreviewTimerRef.current !== null) {
+      window.clearTimeout(openPreviewTimerRef.current);
+    }
+
+    if (PREVIEW_OPEN_DELAY_MS <= 0) {
+      setIsCoreExpanded(false);
+      setActivePreviewNodeId(moduleId);
+      return;
+    }
+
+    openPreviewTimerRef.current = window.setTimeout(() => {
+      openPreviewTimerRef.current = null;
+
+      if (hoverCandidateNodeIdRef.current !== moduleId) {
+        return;
+      }
+
+      setIsCoreExpanded(false);
+      setActivePreviewNodeId(moduleId);
+    }, PREVIEW_OPEN_DELAY_MS);
+  }, [activePreviewNodeId]);
+
+  const scheduleHoverPreviewClose = useCallback((moduleId: number) => {
+    if (hoverCandidateNodeIdRef.current === moduleId) {
+      hoverCandidateNodeIdRef.current = null;
+    }
+
+    if (openPreviewTimerRef.current !== null) {
+      window.clearTimeout(openPreviewTimerRef.current);
+      openPreviewTimerRef.current = null;
+    }
+
+    if (closePreviewTimerRef.current !== null) {
+      window.clearTimeout(closePreviewTimerRef.current);
+    }
+
+    closePreviewTimerRef.current = window.setTimeout(() => {
+      closePreviewTimerRef.current = null;
+
+      if (hoverCandidateNodeIdRef.current !== null) {
+        return;
+      }
+
+      setActivePreviewNodeId(null);
+    }, PREVIEW_CLOSE_DELAY_MS);
+  }, []);
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -1135,7 +1438,7 @@ export function ModulesGrid() {
       }
 
       if (!target.closest("[data-orbit-interactive]")) {
-        setActiveNodeId(null);
+        forceCloseHoverPreview();
         setIsCoreExpanded(false);
       }
     };
@@ -1145,7 +1448,9 @@ export function ModulesGrid() {
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
     };
-  }, []);
+  }, [forceCloseHoverPreview]);
+
+  useEffect(() => () => clearHoverTimers(), [clearHoverTimers]);
 
   const desktopModules = useMemo<DesktopModuleNode[]>(
     () =>
@@ -1182,6 +1487,7 @@ export function ModulesGrid() {
     const handleDrawerKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        forceCloseHoverPreview();
         setSelectedModuleId(null);
         return;
       }
@@ -1229,7 +1535,7 @@ export function ModulesGrid() {
       document.removeEventListener("keydown", handleDrawerKeyDown);
       document.body.style.overflow = previousBodyOverflow;
     };
-  }, [selectedModuleId]);
+  }, [forceCloseHoverPreview, selectedModuleId]);
 
   useEffect(() => {
     if (selectedModuleId !== null) {
@@ -1242,13 +1548,14 @@ export function ModulesGrid() {
     module: SupportingModule,
     trigger: HTMLElement | null,
   ) => {
+    forceCloseHoverPreview();
     detailsTriggerRef.current = trigger;
     setSelectedModuleId(module.id);
-    setActiveNodeId(module.id);
     setIsCoreExpanded(false);
   };
 
   const closeModuleDetails = () => {
+    forceCloseHoverPreview();
     setSelectedModuleId(null);
   };
 
@@ -1308,7 +1615,10 @@ export function ModulesGrid() {
         </div>
 
         <div className="hidden md:block">
-          <div className="relative mx-auto min-h-[520px] max-w-[1180px] scale-[0.88] origin-top md:scale-[0.88] lg:min-h-[540px] lg:scale-[0.96] lg:origin-top xl:min-h-[560px] xl:scale-100">
+          <div
+            ref={desktopCanvasRef}
+            className="relative mx-auto min-h-[520px] max-w-[1180px] scale-[0.88] origin-top md:scale-[0.88] lg:min-h-[540px] lg:scale-[0.96] lg:origin-top xl:min-h-[560px] xl:scale-100"
+          >
             <svg
               className={clsx(
                 "pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200",
@@ -1428,12 +1738,12 @@ export function ModulesGrid() {
                 isDark={isDark}
                 isExpanded={isCoreExpanded}
                 onOpen={() => {
-                  setActiveNodeId(null);
+                  forceCloseHoverPreview();
                   setIsCoreExpanded(true);
                 }}
                 onClose={() => setIsCoreExpanded(false)}
                 onToggle={() => {
-                  setActiveNodeId(null);
+                  forceCloseHoverPreview();
                   setIsCoreExpanded((current) => !current);
                 }}
               />
@@ -1445,17 +1755,10 @@ export function ModulesGrid() {
                   key={item.module.id}
                   module={item.module}
                   isDark={isDark}
-                  isActive={activeNodeId === item.module.id}
+                  isActive={activePreviewNodeId === item.module.id}
                   isSelected={selectedModuleId === item.module.id}
-                  onOpen={() => {
-                    setIsCoreExpanded(false);
-                    setActiveNodeId(item.module.id);
-                  }}
-                  onClose={() =>
-                    setActiveNodeId((current) =>
-                      current === item.module.id ? null : current,
-                    )
-                  }
+                  onHoverStart={() => scheduleHoverPreviewOpen(item.module.id)}
+                  onHoverEnd={() => scheduleHoverPreviewClose(item.module.id)}
                   onSelect={openModuleDetails}
                   placement={item.placement}
                 />
@@ -1486,7 +1789,7 @@ export function ModulesGrid() {
 
       {selectedModule ? (
         <div
-          className="fixed inset-0 z-[90] flex items-end justify-center md:items-center md:px-6"
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4 md:p-6"
           role="presentation"
         >
           <button
@@ -1503,7 +1806,7 @@ export function ModulesGrid() {
             aria-labelledby="module-details-title"
             data-orbit-interactive
             className={clsx(
-              "relative z-10 w-full max-h-[86vh] overflow-y-auto rounded-t-3xl border px-5 pb-7 pt-5 shadow-[0_18px_55px_rgba(2,12,28,0.28)] md:max-h-[84vh] md:max-w-3xl md:rounded-3xl md:px-8 md:pb-8 md:pt-7",
+              "relative z-10 w-full max-w-3xl max-h-[86vh] overflow-y-auto rounded-3xl border px-5 pb-7 pt-5 shadow-[0_18px_55px_rgba(2,12,28,0.28)] md:max-h-[84vh] md:px-8 md:pb-8 md:pt-7",
               isDark
                 ? "border-cyan-300/20 bg-[#06131f] text-slate-100"
                 : "border-ui bg-ui-page text-ui-heading",
